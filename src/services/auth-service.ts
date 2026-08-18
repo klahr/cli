@@ -36,7 +36,11 @@ export class AuthService {
    * Prints status to stdout/stderr. Use loginInteractive() when you need
    * a silent, UI-agnostic result (e.g. inside the setup wizard).
    */
-  public async login(options?: { debug?: boolean; stage?: boolean }): Promise<boolean> {
+  public async login(options?: {
+    debug?: boolean;
+    noBrowser?: boolean;
+    stage?: boolean;
+  }): Promise<boolean> {
     try {
       const result = await this.loginInteractive(options);
 
@@ -72,7 +76,11 @@ export class AuthService {
    * Does NOT print to stdout — returns tokens so callers can display
    * their own UI (e.g. via clack/prompts).
    */
-  public async loginInteractive(options?: { debug?: boolean; stage?: boolean }): Promise<{
+  public async loginInteractive(options?: {
+    debug?: boolean;
+    noBrowser?: boolean;
+    stage?: boolean;
+  }): Promise<{
     accessToken?: string;
     error?: string;
     expiresIn?: number;
@@ -82,7 +90,11 @@ export class AuthService {
     try {
       const config = getAuthConfig(options);
       const configuration = await getConfiguration(config);
-      const result = await startPkceFlow({ config: configuration, debug: options?.debug });
+      const result = await startPkceFlow({
+        config: configuration,
+        debug: options?.debug,
+        noBrowser: options?.noBrowser,
+      });
 
       if (result.success && result.accessToken && result.refreshToken) {
         const tokenStore = new FileTokenStore();

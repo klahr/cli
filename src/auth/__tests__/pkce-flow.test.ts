@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { startPkceFlow } from '../oauth/pkce-flow.js';
+import { isHeadlessEnvironment, startPkceFlow } from '../oauth/pkce-flow.js';
 
 function createMockServer(options: { eaddrinuse?: boolean } = {}): any {
   const listeners: Record<string, ((...args: any[]) => void)[]> = {
@@ -317,5 +317,75 @@ describe('startPkceFlow', () => {
     expect(passedUrl.searchParams.get('state')).toBe('mock-state-uuid');
     expect(passedUrl.searchParams.get('iss')).toBe('https://keycloak.berget.ai/realms/berget');
     expect(passedUrl.searchParams.get('session_state')).toBe('abc-def');
+  });
+});
+
+describe('isHeadlessEnvironment', () => {
+  it('is headless on linux without a display server', () => {
+    expect(isHeadlessEnvironment({}, 'linux')).toBe(true);
+    expect(isHeadlessEnvironment({ DISPLAY: ':0' }, 'linux')).toBe(false);
+    expect(isHeadlessEnvironment({ WAYLAND_DISPLAY: 'wayland-0' }, 'linux')).toBe(false);
+  });
+
+  it('is headless inside an SSH session', () => {
+    expect(isHeadlessEnvironment({ DISPLAY: ':0', SSH_CONNECTION: '1.2.3.4 22' }, 'linux')).toBe(
+      true,
+    );
+  });
+
+  it('honours BERGET_NO_BROWSER', () => {
+    expect(isHeadlessEnvironment({ BERGET_NO_BROWSER: '1' }, 'darwin')).toBe(true);
+    expect(isHeadlessEnvironment({}, 'darwin')).toBe(false);
+  });
+});
+
+describe('startPkceFlow browser handling', () => {
+  it('prints the authorization URL and skips the browser when noBrowser is set', async () => {
+    const mockServer = createMockServer();
+    const open = await import('open').then((m) => m.default);
+    const { logger } = await import('../../utils/logger.js');
+    (open as ReturnType<typeof vi.fn>).mockClear();
+    (logger.info as ReturnType<typeof vi.fn>).mockClear();
+
+    startPkceFlow({
+      config: {} as any,
+      createServer: vi.fn(() => mockServer) as any,
+      noBrowser: true,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const printed = (logger.info as ReturnType<typeof vi.fn>).mock.calls
+      .map((call) => String(call[0]))
+      .join('\n');
+    expect(printed).toContain(
+      'https://keycloak.berget.ai/realms/berget/protocol/openid-connect/auth',
+    );
+    expect(printed).toContain('http://127.0.0.1:9876/callback');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('opens the browser and still prints the URL when noBrowser is false', async () => {
+    const mockServer = createMockServer();
+    const open = await import('open').then((m) => m.default);
+    const { logger } = await import('../../utils/logger.js');
+    (open as ReturnType<typeof vi.fn>).mockClear();
+    (logger.info as ReturnType<typeof vi.fn>).mockClear();
+
+    startPkceFlow({
+      config: {} as any,
+      createServer: vi.fn(() => mockServer) as any,
+      noBrowser: false,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(open).toHaveBeenCalledTimes(1);
+    const printed = (logger.info as ReturnType<typeof vi.fn>).mock.calls
+      .map((call) => String(call[0]))
+      .join('\n');
+    expect(printed).toContain(
+      'https://keycloak.berget.ai/realms/berget/protocol/openid-connect/auth',
+    );
   });
 });

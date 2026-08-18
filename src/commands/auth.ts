@@ -16,9 +16,10 @@ export function registerAuthCommands(program: Command): void {
   auth
     .command(AuthService.COMMANDS.LOGIN)
     .description('Log in to Berget')
-    .action(async () => {
+    .option('--no-browser', 'Do not open a browser, just print the login URL (headless machines)')
+    .action(async (options: { browser?: boolean }) => {
       const authService = AuthService.getInstance();
-      await authService.login();
+      await authService.login({ noBrowser: options.browser === false ? true : undefined });
     });
 
   auth

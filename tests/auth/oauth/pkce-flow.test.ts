@@ -95,6 +95,8 @@ describe('PKCE Flow - Issue 1: Callback Server Binding', () => {
     const result = await startPkceFlow({
       config: {} as any,
       createServer: createServerSpy,
+      // This test drives the callback from the browser-open mock, so force the browser path
+      noBrowser: false,
     });
 
     expect(capturedAddress).toBeDefined();

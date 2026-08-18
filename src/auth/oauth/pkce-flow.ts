@@ -23,6 +23,27 @@ export interface PkceFlowOptions {
   /** Injected http.createServer for testability */
   createServer?: typeof http.createServer;
   debug?: boolean;
+  /** Skip launching a browser — only print the authorization URL */
+  noBrowser?: boolean;
+}
+
+/**
+ * Detect environments where no browser can be launched (headless servers, SSH sessions).
+ */
+export function isHeadlessEnvironment(
+  environment: NodeJS.ProcessEnv = process.env,
+  platform: string = process.platform,
+): boolean {
+  if (environment.BERGET_NO_BROWSER === '1' || environment.BERGET_NO_BROWSER === 'true') {
+    return true;
+  }
+  if (environment.SSH_CONNECTION || environment.SSH_TTY) {
+    return true;
+  }
+  if (platform === 'linux' && !environment.DISPLAY && !environment.WAYLAND_DISPLAY) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -34,6 +55,7 @@ export async function startPkceFlow(options: PkceFlowOptions): Promise<BrowserAu
     config,
     createServer: createServerFactory = http.createServer,
     debug: debugOption,
+    noBrowser: noBrowserOption,
   } = options;
   const debug = debugOption || logger.getLogLevel() >= LogLevel.DEBUG;
 
@@ -147,16 +169,28 @@ export async function startPkceFlow(options: PkceFlowOptions): Promise<BrowserAu
         AUTH_TIMEOUT_MS,
       );
 
-      // Open browser
-      (async () => {
-        try {
-          const open = await import('open').then((m) => m.default);
-          await open(authorizationUrl.toString());
-        } catch (error) {
-          logger.debug('Failed to open browser:', error);
-          logger.info(`Please open this URL in your browser: ${authorizationUrl.toString()}`);
-        }
-      })();
+      // Always show the URL so headless machines can log in manually
+      const skipBrowser = noBrowserOption ?? isHeadlessEnvironment();
+      logger.info(
+        skipBrowser
+          ? '\nOpen this URL in a browser to log in:'
+          : '\nIf your browser does not open, use this URL to log in:',
+      );
+      logger.info(`${authorizationUrl.toString()}\n`);
+      logger.info(
+        `Waiting for the callback on ${redirectUri} (forward this port if you are on a remote machine).`,
+      );
+
+      if (!skipBrowser) {
+        (async () => {
+          try {
+            const open = await import('open').then((m) => m.default);
+            await open(authorizationUrl.toString());
+          } catch (error) {
+            logger.debug('Failed to open browser:', error);
+          }
+        })();
+      }
     });
 
     if (!authResult.success || !authResult.code || !authResult.callbackUrl) {
